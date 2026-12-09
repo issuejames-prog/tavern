@@ -86,7 +86,7 @@ export function ChatPage() {
       onBranch: () => branch.mutate(m.id, { onSuccess: (c) => navigate(`/chat/${c.id}`) }),
       onSwipe: lastReply ? (index) => swipe.mutate({ id: m.id, index }) : undefined,
       onRegenerate: lastReply && !onlyGreeting ? () => void stream.regenerate() : undefined,
-      onDeleteVersion: lastReply ? () => setPending({ kind: 'version', id: m.id }) : undefined,
+      onDeleteVersion: lastReply && !onlyGreeting ? () => setPending({ kind: 'version', id: m.id }) : undefined,
     };
   };
 

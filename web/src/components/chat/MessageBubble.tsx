@@ -121,7 +121,9 @@ function SwipeControl({ message, greeting, actions, busy }: { message: MessageRe
   return (
     <div className="mt-1 -ml-3 flex items-center text-xs text-muted">
       <Tool icon="left" label={A.prev} onClick={() => actions.onSwipe?.(at - 1)} disabled={busy || at === 0} />
-      <span className="min-w-12 text-center tabular-nums">{greeting ? A.greeting(at + 1, swipes.length) : A.version(at + 1, swipes.length)}</span>
+      {swipes.length > 1 && (
+        <span className="min-w-12 text-center tabular-nums">{greeting ? A.greeting(at + 1, swipes.length) : A.version(at + 1, swipes.length)}</span>
+      )}
       <Tool icon="right" label={A.next} onClick={next} disabled={busy || (atEnd && !actions.onRegenerate)} />
       {swipes.length > 1 && actions.onDeleteVersion && (
         <button
@@ -174,14 +176,14 @@ export function MessageBubble({ message, characterName, avatarColor, avatarUrl, 
   );
 
   if (message.role === 'user') {
+    if (editor) return <div className="rise">{editor}</div>;
+    // Wide screens: the tools sit to the left of the bubble so they take no height; narrow: below it.
     return (
-      <div className="rise group flex flex-col items-end">
-        {editor || (
-          <div className="max-w-[min(70ch,85%)]">
-            <div className="prose-chat rounded-lg rounded-br-sm border border-line bg-surface-2 px-4 py-3 text-ink">{renderRoleplay(message.content)}</div>
-          </div>
-        )}
-        {!editing && <div className="-mr-2 mt-0.5">{tools}</div>}
+      <div className="rise group flex justify-end">
+        <div className="relative flex max-w-[min(70ch,85%)] flex-col items-end">
+          <div className="prose-chat rounded-lg rounded-br-sm border border-line bg-surface-2 px-4 py-3 text-ink">{renderRoleplay(message.content)}</div>
+          <div className="-mr-2 sm:absolute sm:bottom-0 sm:right-full sm:mr-1">{tools}</div>
+        </div>
       </div>
     );
   }

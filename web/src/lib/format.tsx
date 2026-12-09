@@ -19,6 +19,11 @@ export function relativeTime(iso: string): string {
   return new Date(then).toLocaleDateString('zh-TW');
 }
 
+/** A card's description as a one-line teaser, with {{char}} / {{user}} filled in. */
+export function cardTeaser(description: string, char: string, user: string, max: number): string {
+  return plainPreview(description.replace(/\{\{char\}\}|<BOT>/gi, char).replace(/\{\{user\}\}|<USER>/gi, user), max);
+}
+
 export function plainPreview(text: string | null, max = 60): string {
   if (!text) return '';
   const flat = text.replace(/\*/g, '').replace(/\s+/g, ' ').trim();

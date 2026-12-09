@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { filterCharacters, tagCounts, type CharacterSort, type CharacterSummary } from '@tavern/shared';
 import { api, downloadFile } from '../api';
-import { useCharacters, useCreateChat, useDeleteCharacter, useImportCharacter, useWorldBooks } from '../api/queries';
+import { useCharacters, useCreateChat, useDeleteCharacter, useImportCharacter, useSettings, useWorldBooks } from '../api/queries';
 import { Icon } from '../components/common/icons';
 import { Avatar } from '../components/common/Avatar';
 import { ExampleButton } from '../components/common/ExampleButton';
@@ -11,7 +11,7 @@ import { Menu } from '../components/common/Menu';
 import { SearchInput } from '../components/common/SearchInput';
 import { Button, ConfirmDialog, EmptyState, ErrorNote, PageHeader, Spinner } from '../components/common/ui';
 import { t } from '../i18n/zh-TW';
-import { plainPreview, relativeTime } from '../lib/format';
+import { cardTeaser, relativeTime } from '../lib/format';
 
 const CARD_FILES = '.png,.json,image/png,application/json';
 const SORTS: CharacterSort[] = ['recent', 'updated', 'name'];
@@ -28,6 +28,7 @@ export function CharactersPage() {
   const importCard = useImportCharacter();
   const createChat = useCreateChat();
   const navigate = useNavigate();
+  const userName = useSettings().data?.settings.user_name ?? t.chat.you;
   const [pending, setPending] = useState<CharacterSummary | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -152,7 +153,7 @@ export function CharactersPage() {
                         {c.last_chat_at ? C.lastChat(relativeTime(c.last_chat_at)) : relativeTime(c.updated_at)}
                       </span>
                     </div>
-                    <p className="truncate text-sm text-muted">{plainPreview(c.description.replace(/\{\{char\}\}/gi, c.name), 70)}</p>
+                    <p className="truncate text-sm text-muted">{cardTeaser(c.description, c.name, userName, 70)}</p>
                     <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted">
                       <span>{C.chatCount(c.chat_count)}</span>
                       {c.tags.length > 0 && <span>{c.tags.join(' · ')}</span>}

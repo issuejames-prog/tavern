@@ -95,7 +95,7 @@ export const chat = {
   },
   preview: {
     title: '完整 Prompt',
-    lead: '依送出的順序排列：越下面的內容影響越強（CLAUDE.md §4.1）。',
+    lead: '依實際送出的順序排列：越下面的內容，對下一則回覆的影響越強。',
     next: '下一次送出（預覽）',
     last: '上一次實際送出',
     noLast: '這次開啟網頁後還沒有送出過訊息。',

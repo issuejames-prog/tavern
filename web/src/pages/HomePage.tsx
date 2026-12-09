@@ -6,7 +6,7 @@ import { Avatar } from '../components/common/Avatar';
 import { SearchInput } from '../components/common/SearchInput';
 import { Button, EmptyState, ErrorNote, MugIcon, Spinner } from '../components/common/ui';
 import { t } from '../i18n/zh-TW';
-import { plainPreview, relativeTime } from '../lib/format';
+import { cardTeaser, plainPreview, relativeTime } from '../lib/format';
 
 const RECENT = 4;
 const PAGE = 12;
@@ -166,7 +166,7 @@ export function HomePage() {
                   </div>
                 </div>
                 <p className="mt-4 line-clamp-3 flex-1 text-sm leading-relaxed text-muted">
-                  {plainPreview(c.description.replace(/\{\{char\}\}/gi, c.name), 90)}
+                  {cardTeaser(c.description, c.name, userName ?? t.chat.you, 90)}
                 </p>
                 <div className="mt-5 flex gap-2">
                   {c.last_chat_id !== null && (
