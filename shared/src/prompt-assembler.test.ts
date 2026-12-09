@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from './api';
 import { emptyCardData } from './card';
-import { assemblePrompt, type AssembleInput, type WorldSnippet } from './prompt-assembler';
+import { assemblePrompt, CONTINUE_NUDGE, type AssembleInput, type WorldSnippet } from './prompt-assembler';
 
 // 1 token per character keeps the budget math easy to reason about.
 const charCounter = (t: string) => t.length;
@@ -142,5 +142,33 @@ describe('assemblePrompt', () => {
     );
     expect(messages.some((m) => m.content === 'Hi Kai, I am Nova')).toBe(true);
     expect(messages.at(-2)!.content).toBe('Hello Nova');
+  });
+
+  it('continue mode: no new user message, the reply being extended goes last as a prefill', () => {
+    const { messages, report } = assemblePrompt(
+      baseInput({ history: hist(2), latestUser: null, continueFrom: '她推開門，', budget: 1000 }),
+    );
+    expect(messages.at(-1)).toEqual({ role: 'assistant', content: '她推開門，' });
+    expect(messages.at(-2)!.content).toBe(CONTINUE_NUDGE);
+    expect(messages.at(-3)!.content).toBe('stay in character');
+    expect(messages.filter((m) => m.role === 'user')).toHaveLength(1);
+    expect(report.overBudget).toBe(false);
+  });
+
+  it('keeps the prefill when trimming and adds the summary to the permanent layer', () => {
+    const { messages, report } = assemblePrompt(
+      baseInput({ history: hist(20), latestUser: null, continueFrom: 'PREFILL', summary: '前情：{{char}} 找到了地圖', budget: 400 }),
+    );
+    expect(report.historyDropped).toBeGreaterThan(0);
+    expect(messages.at(-1)!.content).toBe('PREFILL');
+    expect(messages[0]!.content).toContain('[前情提要]\n前情：Nova 找到了地圖');
+  });
+
+  it('regenerate after a reply: history only, depth counted from the last message', () => {
+    const { messages } = assemblePrompt(
+      baseInput({ history: hist(3), latestUser: null, characterNote: { content: 'PLIST', depth: 0, label: 'n' } }),
+    );
+    expect(messages.at(-2)!.content).toBe('PLIST');
+    expect(messages.at(-3)!.role).toBe('user');
   });
 });

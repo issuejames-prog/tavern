@@ -6,7 +6,9 @@ import type {
   CharacterSummary,
   ChatDetail,
   ChatSummary,
+  GenerateRequest,
   ModelProfile,
+  PromptPreview,
   SettingsResponse,
   StreamEvent,
   WorldBook,
@@ -60,9 +62,27 @@ export interface TavernApi {
   getChat(id: number): Promise<ChatDetail>;
   createChat(characterId: number): Promise<ChatDetail>;
   deleteChat(id: number): Promise<void>;
+  renameChat(id: number, title: string): Promise<ChatDetail>;
   updateAuthorNote(chatId: number, note: AuthorNote): Promise<ChatDetail>;
-  /** Streams one turn. Resolves when the stream ends (normally, by error, or by abort). */
-  generate(chatId: number, content: string, onEvent: (e: StreamEvent) => void, signal: AbortSignal): Promise<void>;
+  /** Streams one generation (send / regenerate / continue). Resolves when the stream ends (normally, by error, or by abort). */
+  generate(chatId: number, request: GenerateRequest, onEvent: (e: StreamEvent) => void, signal: AbortSignal): Promise<void>;
+
+  // Stage three: message operations (CLAUDE.md §3.3)
+  editMessage(chatId: number, messageId: number, content: string): Promise<ChatDetail>;
+  deleteMessage(chatId: number, messageId: number): Promise<ChatDetail>;
+  /** Shows another version (swipe) of a message. */
+  swipeMessage(chatId: number, messageId: number, index: number): Promise<ChatDetail>;
+  /** Removes the version being shown of the newest reply. */
+  deleteSwipe(chatId: number, messageId: number): Promise<ChatDetail>;
+  /** Copies the chat up to and including the message into a new chat. */
+  branchChat(chatId: number, messageId: number): Promise<ChatDetail>;
+  /** The prompt the next send would use; nothing is saved or sent. */
+  previewPrompt(chatId: number, draft: string): Promise<PromptPreview>;
+  /** The prompt last sent in this chat during this session. */
+  getLastPrompt(chatId: number): Promise<PromptPreview | null>;
+  /** Asks the model to update the 前情提要 (one paid call, only on request). */
+  summarizeChat(chatId: number, signal: AbortSignal): Promise<{ chat: ChatDetail; remaining: number }>;
+  updateSummary(chatId: number, content: string): Promise<ChatDetail>;
 
   listWorldBooks(): Promise<WorldBookSummary[]>;
   getWorldBook(id: number): Promise<WorldBook>;

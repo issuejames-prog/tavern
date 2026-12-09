@@ -1,12 +1,14 @@
 import {
   DEFAULT_AUTHOR_NOTE,
   DEFAULT_WORLD_SETTINGS,
+  EMPTY_SUMMARY,
   migrateEntry,
   type AppSettings,
   type AuthorNote,
   type CharacterCardV2,
   type MessageRecord,
   type ModelProfile,
+  type StorySummary,
   type WorldBook,
 } from '@tavern/shared';
 
@@ -30,12 +32,13 @@ export interface StoredChat {
   title: string;
   character_id: number;
   author_note: AuthorNote;
+  summary: StorySummary;
   updated_at: string;
 }
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 export interface BrowserState {
-  version: 3;
+  version: 4;
   seq: number;
   characters: StoredCharacter[];
   chats: StoredChat[];
@@ -95,8 +98,9 @@ export async function isPersistent(): Promise<boolean> {
  *   v1 (stage 1, localStorage) → v2: world books, avatars, character ↔ world link
  *   v2 → v3: per-chat author's note, user persona, global world activation settings;
  *            entry options move into SillyTavern-style extensions
+ *   v3 → v4: per-chat 前情提要 and the instruction used to write it (messages may now carry swipes)
  */
-export function upgrade(raw: unknown): BrowserState | null {
+export function upgrade(raw: unknown, defaults: { summaryPrompt: string }): BrowserState | null {
   if (!raw || typeof raw !== 'object') return null;
   let s = raw as Record<string, unknown> & { version?: number };
 
@@ -128,16 +132,25 @@ export function upgrade(raw: unknown): BrowserState | null {
       })),
     };
   }
+  if (s.version === 3) {
+    const v3 = s as { chats?: Record<string, unknown>[]; settings?: Record<string, unknown> };
+    s = {
+      ...s,
+      version: 4,
+      chats: (v3.chats ?? []).map((c) => ({ summary: { ...EMPTY_SUMMARY }, ...c })),
+      settings: { summary_prompt: defaults.summaryPrompt, ...v3.settings },
+    };
+  }
   return s.version === STATE_VERSION ? (s as unknown as BrowserState) : null;
 }
 
-export async function loadState(): Promise<BrowserState | null> {
-  const stored = upgrade(await request<unknown>('state', 'readonly', (s) => s.get(STATE_KEY)).catch(() => undefined));
+export async function loadState(defaults: { summaryPrompt: string }): Promise<BrowserState | null> {
+  const stored = upgrade(await request<unknown>('state', 'readonly', (s) => s.get(STATE_KEY)).catch(() => undefined), defaults);
   if (stored) return stored;
 
   try {
     const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
-    const migrated = legacy ? upgrade(JSON.parse(legacy)) : null;
+    const migrated = legacy ? upgrade(JSON.parse(legacy), defaults) : null;
     if (migrated) {
       await saveState(migrated);
       if (await isPersistent()) localStorage.removeItem(LEGACY_STORAGE_KEY);

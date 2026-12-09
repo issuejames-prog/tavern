@@ -2,7 +2,7 @@ import type { PromptInfo } from '@tavern/shared';
 import { t } from '../../i18n/zh-TW';
 
 /** Compact budget meter for the chat header; click to see what was sent and what was trimmed. */
-export function PromptBudget({ info }: { info: PromptInfo }) {
+export function PromptBudget({ info, onOpenPreview }: { info: PromptInfo; onOpenPreview: () => void }) {
   const ratio = Math.min(1, info.tokens / Math.max(1, info.budget));
   const lines = t.chat.budgetLines;
   return (
@@ -44,8 +44,19 @@ export function PromptBudget({ info }: { info: PromptInfo }) {
           {info.world_dropped > 0 && <li>· {lines.worldDropped(info.world_dropped)}</li>}
           {info.history_dropped > 0 && <li>· {lines.historyDropped(info.history_dropped)}</li>}
           {info.examples_dropped && <li>· {lines.examplesDropped}</li>}
+          {info.summary_included && <li className="text-accent">· {t.chat.summary.inPrompt}</li>}
           {info.over_budget && <li className="text-danger">· {lines.overBudget}</li>}
         </ul>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.currentTarget.closest('details')?.removeAttribute('open');
+            onOpenPreview();
+          }}
+          className="mt-3 min-h-9 text-sm text-accent hover:underline"
+        >
+          {t.chat.menu.prompt} →
+        </button>
       </div>
     </details>
   );

@@ -1,7 +1,7 @@
 import { t } from '../i18n/zh-TW';
 import { lastPromptByChat } from './browser-chat';
 import { avatarKey, clearBlobs, getBlob, putBlob, STATE_VERSION, upgrade } from './browser-db';
-import { fileBytes, forgetAvatarUrl, now, persist, refreshAvatarUrl, replaceState, state } from './browser-store';
+import { fileBytes, forgetAvatarUrl, now, persist, refreshAvatarUrl, replaceState, state, STATE_DEFAULTS } from './browser-store';
 import { ready } from './browser-util';
 import { ApiRequestError, type TavernApi } from './types';
 
@@ -46,7 +46,7 @@ export const backupApi: Pick<TavernApi, 'exportBackup' | 'importBackup'> = {
       throw new ApiRequestError('BAD_JSON', t.transfer.errors.BAD_JSON);
     }
     // Older backups are upgraded exactly like stored data.
-    const next = payload.format === BACKUP_FORMAT ? upgrade(payload.state) : null;
+    const next = payload.format === BACKUP_FORMAT ? upgrade(payload.state, STATE_DEFAULTS) : null;
     if (!next || !Array.isArray(next.characters)) throw new ApiRequestError('NOT_A_BACKUP', t.transfer.errors.notBackup);
 
     for (const c of state.characters) forgetAvatarUrl(c.id);

@@ -7,3 +7,5 @@ export * from './prompt-assembler';
 export * from './world-info';
 export * from './world-engine';
 export * from './card-writing';
+export * from './chat-tools';
+export * from './library';

@@ -1,19 +1,10 @@
-import { MAX_SCAN_DEPTH, substituteVars, type AppSettings, type AuthorNote, type WorldActivationSettings } from '@tavern/shared';
+import { MAX_SCAN_DEPTH, type AppSettings, type WorldActivationSettings } from '@tavern/shared';
 import { t } from '../i18n/zh-TW';
 import { backupApi } from './browser-backup';
 import { addCharacter, characterApi } from './browser-characters';
-import { DAILY_LIMIT, generate, lastPromptByChat } from './browser-chat';
-import {
-  addMessage,
-  currentProfile,
-  findChat,
-  newChat,
-  persist,
-  setApiKey,
-  state,
-  toChatSummary,
-  usageToday,
-} from './browser-store';
+import { DAILY_LIMIT, generate } from './browser-chat';
+import { chatApi } from './browser-chats';
+import { currentProfile, persist, setApiKey, state, usageToday } from './browser-store';
 import { ready } from './browser-util';
 import { worldApi } from './browser-worlds';
 import { fantasyExample } from './sample-data';
@@ -21,7 +12,7 @@ import { ApiRequestError, type ProfileInput, type TavernApi } from './types';
 
 /*
  * The app's whole "backend", running in the browser (CLAUDE.md §1, §4.7).
- * Characters, world books and backups live in their own modules; chats and settings here.
+ * Characters, world books, chats and backups live in their own modules; settings and examples here.
  */
 
 const settingsResponse = () => ({
@@ -29,16 +20,6 @@ const settingsResponse = () => ({
   profile: currentProfile(),
   usage_today: { requests: usageToday().requests, limit: DAILY_LIMIT },
 });
-
-function chatDetail(id: number) {
-  const chat = findChat(id);
-  return {
-    ...toChatSummary(chat),
-    author_note: chat.author_note,
-    messages: state.messages.filter((m) => m.chat_id === id),
-    last_prompt: lastPromptByChat.get(id) ?? null,
-  };
-}
 
 const intIn = (v: number, min: number, max: number) => Number.isInteger(v) && v >= min && v <= max;
 
@@ -53,40 +34,7 @@ export const browserApi: TavernApi = {
   ...characterApi,
   ...worldApi,
   ...backupApi,
-
-  // ---------- chats ----------
-  listChats: ready(async () => [...state.chats].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(toChatSummary)),
-
-  getChat: ready(async (id: number) => chatDetail(id)),
-
-  createChat: ready(async (characterId: number) => {
-    const ch = state.characters.find((c) => c.id === characterId);
-    if (!ch) throw new ApiRequestError('NOT_FOUND', t.data.notFound.character, 404);
-    const date = new Date().toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' });
-    const chat = newChat(characterId, t.data.chatTitle(ch.card.data.name, date));
-    state.chats.push(chat);
-    if (ch.card.data.first_mes.trim()) {
-      addMessage(chat.id, 'assistant', substituteVars(ch.card.data.first_mes, { char: ch.card.data.name, user: state.settings.user_name }));
-    }
-    await persist();
-    return chatDetail(chat.id);
-  }),
-
-  deleteChat: ready(async (id: number) => {
-    state.chats = state.chats.filter((c) => c.id !== id);
-    state.messages = state.messages.filter((m) => m.chat_id !== id);
-    lastPromptByChat.delete(id);
-    await persist();
-  }),
-
-  updateAuthorNote: ready(async (chatId: number, note: AuthorNote) => {
-    const E = t.data.errors;
-    if (!intIn(note.depth, 0, 100)) throw new ApiRequestError('BAD_VALUE', E.noteDepth);
-    if (!intIn(note.frequency, 0, 100)) throw new ApiRequestError('BAD_VALUE', E.noteFrequency);
-    findChat(chatId).author_note = { content: note.content, depth: note.depth, frequency: note.frequency };
-    await persist();
-    return chatDetail(chatId);
-  }),
+  ...chatApi,
 
   generate,
 
@@ -96,6 +44,8 @@ export const browserApi: TavernApi = {
   updateSettings: ready(async (input: Partial<AppSettings>) => {
     if (input.user_name !== undefined && !input.user_name.trim()) throw new ApiRequestError('BAD_VALUE', t.data.errors.userName);
     if (input.world) validateWorldSettings(input.world);
+    // An empty instruction would make summaries useless; fall back to the default.
+    if (input.summary_prompt !== undefined && !input.summary_prompt.trim()) input = { ...input, summary_prompt: t.data.defaultSummaryPrompt };
     state.settings = { ...state.settings, ...input };
     await persist();
     return settingsResponse();

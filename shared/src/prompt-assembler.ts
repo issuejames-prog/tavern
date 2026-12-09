@@ -14,7 +14,11 @@ import type { EntryPosition } from './world-info';
  *         world @D entries, character note,
  *         [world: an_top] author's note [world: an_bottom]   ← last at its depth (strongest)
  *   system: post-history instructions                          (always last)
+ *   (continue mode) system: continue nudge → assistant: the reply being continued (prefill)
  */
+
+/** Sent before the prefill when continuing, for models that ignore assistant prefill. */
+export const CONTINUE_NUDGE = '[接著上一則回覆的最後一個字繼續寫下去，不要重複已經寫過的內容，也不要重新開頭。]';
 
 export interface WorldSnippet {
   content: string;
@@ -47,7 +51,12 @@ export interface AssembleInput {
   worldBudget?: number;
   /** Chat history, oldest first, NOT including the latest user message. */
   history: ChatMessage[];
-  latestUser: string;
+  /** The newest user message; null when the model should go on without one (continue, regenerate after a reply). */
+  latestUser: string | null;
+  /** Continue mode: the assistant reply to extend. Always kept, sent last as a prefill. */
+  continueFrom?: string | null;
+  /** Summary of earlier events (前情提要), kept with the permanent layer. */
+  summary?: string;
   /** Character's note (card extensions.depth_prompt) — where the PList belongs. */
   characterNote?: DepthNote | null;
   /** Author's note for this chat. Its depth also anchors an_top / an_bottom world entries. */
@@ -95,7 +104,8 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
   const basePrompt = card.system_prompt.trim()
     ? card.system_prompt.replace(/\{\{original\}\}/gi, input.systemPrompt)
     : input.systemPrompt;
-  const latestMsg: ChatMessage = { role: 'user', content: sub(input.latestUser) };
+  const latestMsg: ChatMessage[] = input.latestUser === null ? [] : [{ role: 'user', content: sub(input.latestUser) }];
+  const prefill = input.continueFrom?.trim() ? sub(input.continueFrom) : null;
   const postText = sub(card.post_history_instructions).trim();
   const examples = splitExamples(sub(card.mes_example));
   const charNote = input.characterNote?.content.trim() ? input.characterNote : null;
@@ -132,11 +142,12 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
       section('情境', sub(card.scenario)),
       section('世界資訊', worldText('after_char')),
       section(`${input.userName} 的設定`, sub(input.userPersona ?? '')),
+      section('前情提要', sub(input.summary ?? '')),
     ]
       .filter(Boolean)
       .join('\n\n');
 
-    const chat = [...history, latestMsg];
+    const chat = [...history, ...latestMsg];
     // Depth inserts; anything deeper than the chat goes to its top.
     const inserts = new Map<number, ChatMessage[]>();
     const put = (depth: number, content: string) => {
@@ -155,6 +166,7 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
       if (i < chat.length) messages.push(chat[i]!);
     }
     if (postText) messages.push(sys(postText));
+    if (prefill) messages.push(sys(CONTINUE_NUDGE), { role: 'assistant', content: prefill });
 
     const notes = [
       ...(charNote ? [`${charNote.label} @${charNote.depth}`] : []),

@@ -1,5 +1,7 @@
 // Every UI string lives here or in ./zh-TW/ (CLAUDE.md §4.8) so the app can be translated later.
+import { chat } from './zh-TW/chat';
 import { editor } from './zh-TW/editor';
+import { library } from './zh-TW/library';
 import { worlds } from './zh-TW/worlds';
 
 export const t = {
@@ -43,76 +45,7 @@ export const t = {
     on: '開',
     off: '關',
   },
-  home: {
-    greeting: {
-      morning: '早安',
-      noon: '午安',
-      evening: '傍晚好',
-      night: '夜深了',
-    },
-    lead: '找張舒服的位子坐下，想聊多久都可以。',
-    continueTitle: '接著聊',
-    charactersTitle: '今天想和誰聊聊？',
-    startChat: '開始對話',
-    starting: '準備座位中…',
-    noCharacters: '酒館裡還沒有角色。',
-    createFirst: '建立第一位角色',
-    viewAll: '全部角色',
-  },
-  chat: {
-    placeholder: '想說些什麼……（Enter 送出，Shift + Enter 換行）',
-    send: '送出',
-    stop: '停下',
-    you: '你',
-    aborted: '（已中止）',
-    errorTitle: '這次沒有收到完整的回覆',
-    deleteChat: '刪除對話',
-    deleteConfirm: '確定要刪除這段對話嗎？所有訊息都會消失，無法復原。',
-    readingMode: '閱讀模式',
-    emptyHint: '輕輕打聲招呼，故事就開始了。',
-    notFound: '找不到這段對話，可能已經被刪除了。',
-    tokens: (n: number) => `≈ ${n.toLocaleString()} tokens`,
-    model: '模型',
-    budget: (used: number, budget: number) => `Prompt ${used.toLocaleString()} / ${budget.toLocaleString()}`,
-    budgetWorld: (n: number) => `世界書 ${n} 條`,
-    budgetTitle: '這次送給模型的內容',
-    budgetLines: {
-      world: '觸發的世界書條目',
-      worldNone: '沒有觸發任何條目',
-      notes: '依深度插入的備註',
-      worldDropped: (n: number) => `因預算不足略過 ${n} 條世界書（可到設定調高世界書上下文百分比）`,
-      historyDropped: (n: number) => `較舊的 ${n} 則訊息因長度限制未送出`,
-      examplesDropped: '範例對話因長度限制未送出',
-      overBudget: '必要內容已超過預算，請調高上下文長度或縮短角色設定',
-    },
-    authorNote: {
-      button: '作者備註',
-      title: '這段對話的作者備註',
-      lead: '作者備註會插入在最後幾則訊息之間，位置越靠下、影響越強，適合放「現在的劇情方向」或想持續提醒的事。只屬於這段對話。',
-      content: '內容',
-      contentPlaceholder: '[場景：……；基調：……]',
-      depth: '插入深度',
-      depthHint: '插在從最新訊息往上數第幾則之上。0 = 最新訊息之後（最強）；4 是常見設定。',
-      frequency: '插入頻率',
-      frequencyHint: '每幾次發言插入一次。1 = 每次；0 = 停用。',
-      on: (depth: number) => `作者備註 @${depth}`,
-    },
-  },
-  characters: {
-    title: '角色',
-    lead: '每一位常客都有自己的故事。',
-    create: '新增角色',
-    edit: '編輯',
-    empty: '還沒有任何角色。',
-    deleteConfirm: (name: string) => `確定要讓「${name}」離開酒館嗎？與這個角色的所有對話也會一併刪除。`,
-    importHint: '支援 SillyTavern 等工具的 PNG 角色卡與 JSON（V1／V2／V3）。也可以把檔案直接拖曳到這裡。',
-    dropHere: '放開以匯入角色卡',
-    imported: (name: string) => `已匯入「${name}」`,
-    importedWithWorld: (name: string, world: string) => `已匯入「${name}」，並一併建立世界書「${world}」`,
-    exportPng: '匯出 PNG',
-    exportJson: '匯出 JSON',
-    linkedWorld: (name: string) => `世界書：${name}`,
-  },
+  chat,
   editor,
   settings: {
     title: '設定',
@@ -131,6 +64,8 @@ export const t = {
     userPersonaHint: '你在故事裡是誰：外貌、身分、和角色的關係。會放在角色設定之後，可用 {{user}}。',
     systemPrompt: '系統指令',
     systemPromptHint: '每次對話的最前面送給模型的指令。',
+    summaryPrompt: '前情提要的整理指令',
+    summaryPromptHint: '在聊天頁按「請模型整理前情」時使用。可用 {{char}}、{{user}}。只有你按下按鈕時才會呼叫模型。',
     provider: '供應商',
     providers: { openrouter: 'OpenRouter', 'openai-compatible': 'OpenAI 相容 API' },
     baseUrl: 'API 位址',
@@ -167,6 +102,9 @@ export const t = {
     readingSerif: '對話使用襯線字型（閱讀模式）',
   },
   worlds,
+  library,
+  home: library.home,
+  characters: library.characters,
   examples: {
     add: '加入西幻範例',
     adding: '加入中…',
@@ -181,8 +119,11 @@ export const t = {
     defaultUserName: '旅人',
     defaultSystemPrompt:
       '你正在與{{user}}進行一場沒有壓力的角色扮演。請完全以{{char}}的身分、語氣與觀點回應，描寫細節、保持角色一致，不要替{{user}}說話或決定{{user}}的行動。使用繁體中文。',
+    defaultSummaryPrompt:
+      '你是這個故事的記錄員。請把{{char}}與{{user}}的對話整理成「前情提要」：用第三人稱、依時間順序，簡潔寫下重要事件、人物關係的變化、取得或失去的東西、還沒解決的伏筆，以及目前所在的地點與狀況。如果提供了「目前的前情提要」，請在它的基礎上更新與合併，刪去已經不重要的細節。只輸出提要本身，300 字以內，使用繁體中文。',
     chatTitle: (name: string, date: string) => `與${name}的對話 · ${date}`,
-    notFound: { character: '找不到角色', world: '找不到世界書', chat: '找不到這段對話' },
+    branchTitle: (title: string) => `${title}（分支）`,
+    notFound: { character: '找不到角色', world: '找不到世界書', chat: '找不到這段對話', message: '找不到這則訊息' },
     errors: {
       nameRequired: '請替它取個名字',
       userName: '暱稱不能是空的',
@@ -197,6 +138,8 @@ export const t = {
       budgetCap: '預算上限需為 0 以上的整數',
       noteDepth: '插入深度需為 0 到 100 的整數',
       noteFrequency: '插入頻率需為 0 到 100 的整數',
+      emptyMessage: '訊息不能是空的，想移除請用「刪除」',
+      notLast: '只有最新的一則回覆可以這樣做',
     },
   },
   time: {
@@ -241,6 +184,7 @@ export const t = {
       network: '連不到 OpenRouter，請檢查網路連線。',
       badRequest: (detail: string) => `模型設定可能有誤（例如模型 ID 不存在）：${detail}`,
       generic: (detail: string) => `模型服務回傳錯誤${detail ? `：${detail}` : ''}`,
+      nothingToContinue: '目前沒有可以接著寫的回覆。',
     },
   },
   errors: {

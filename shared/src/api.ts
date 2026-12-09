@@ -34,6 +34,11 @@ export interface CharacterSummary {
   /** World book linked to this character (besides global books). */
   world_book_id: number | null;
   updated_at: string;
+  creator: string;
+  chat_count: number;
+  /** Most recent chat with this character, for "繼續上次". */
+  last_chat_id: number | null;
+  last_chat_at: string | null;
 }
 
 export interface CharacterDetail extends CharacterSummary {
@@ -49,6 +54,7 @@ export interface ChatSummary {
   avatar_url: string | null;
   updated_at: string;
   last_message: string | null;
+  message_count: number;
 }
 
 export interface MessageRecord {
@@ -61,6 +67,9 @@ export interface MessageRecord {
   prompt_tokens: number | null;
   completion_tokens: number | null;
   created_at: string;
+  /** Alternative versions of this message (重新生成／其他開場白); `content` is swipes[swipe_id]. */
+  swipes?: string[];
+  swipe_id?: number;
 }
 
 /** Per-chat author's note (作者備註): inserted N messages from the bottom, every `frequency` user turns. */
@@ -73,9 +82,20 @@ export interface AuthorNote {
 
 export const DEFAULT_AUTHOR_NOTE: AuthorNote = { content: '', depth: 4, frequency: 1 };
 
+/** Running summary of earlier events (前情提要), written by the model on request and editable. */
+export interface StorySummary {
+  content: string;
+  /** Last message the summary covers; null = nothing summarized yet. */
+  upto_message_id: number | null;
+  updated_at: string | null;
+}
+
+export const EMPTY_SUMMARY: StorySummary = { content: '', upto_message_id: null, updated_at: null };
+
 export interface ChatDetail extends ChatSummary {
   messages: MessageRecord[];
   author_note: AuthorNote;
+  summary: StorySummary;
   /** Budget report from the most recent generation in this session, if any. */
   last_prompt: PromptInfo | null;
 }
@@ -110,6 +130,8 @@ export interface AppSettings {
   /** The user's own persona (用戶描述), sent after the character definition. */
   user_persona: string;
   system_prompt: string;
+  /** Instruction used when the model writes the 前情提要. */
+  summary_prompt: string;
   /** World Info activation settings (總體參數), shared by all world books. */
   world: WorldActivationSettings;
 }
@@ -130,8 +152,26 @@ export interface PromptInfo {
   world_dropped: number;
   history_dropped: number;
   examples_dropped: boolean;
+  /** Whether a 前情提要 was sent. */
+  summary_included: boolean;
+  /** Messages older than the summary's coverage that were cut: a hint to summarize. */
+  unsummarized_dropped: number;
   over_budget: boolean;
 }
+
+/** The full prompt as it would be (or was) sent — for the preview dialog. */
+export interface PromptPreview {
+  info: PromptInfo;
+  messages: ChatMessage[];
+}
+
+/** What a generation should do. */
+export type GenerateRequest =
+  | { mode: 'send'; content: string }
+  /** A new version of the last reply (or a reply to a trailing user message). */
+  | { mode: 'regenerate' }
+  /** Extend the last reply. */
+  | { mode: 'continue' };
 
 // ---- Stream events for one generation ----
 
@@ -139,6 +179,7 @@ export type StreamEvent =
   | { type: 'user_saved'; message: MessageRecord }
   | { type: 'prompt'; info: PromptInfo }
   | { type: 'delta'; text: string }
+  /** `message` is new (send) or the updated last reply (regenerate / continue). */
   | { type: 'done'; message: MessageRecord; usage: TokenUsage | null }
   | { type: 'error'; code: string; message: string; partial: MessageRecord | null };
 

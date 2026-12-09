@@ -14,19 +14,22 @@ export function ProfileSettings({ settings }: { settings: AppSettings }) {
   const [prompt, setPrompt] = useState(settings.system_prompt);
   useEffect(() => setName(settings.user_name), [settings.user_name]);
   useEffect(() => setPersona(settings.user_persona), [settings.user_persona]);
+  const [summaryPrompt, setSummaryPrompt] = useState(settings.summary_prompt);
   useEffect(() => setPrompt(settings.system_prompt), [settings.system_prompt]);
+  useEffect(() => setSummaryPrompt(settings.summary_prompt), [settings.summary_prompt]);
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        update.mutate({ user_name: name, user_persona: persona, system_prompt: prompt });
+        update.mutate({ user_name: name, user_persona: persona, system_prompt: prompt, summary_prompt: summaryPrompt });
       }}
       className="space-y-5"
     >
       <Field label={t.settings.userName} hint={t.settings.userNameHint} value={name} onChange={setName} />
       <Field label={t.settings.userPersona} hint={t.settings.userPersonaHint} value={persona} onChange={setPersona} multiline rows={3} />
       <Field label={t.settings.systemPrompt} hint={t.settings.systemPromptHint} value={prompt} onChange={setPrompt} multiline rows={5} />
+      <Field label={t.settings.summaryPrompt} hint={t.settings.summaryPromptHint} value={summaryPrompt} onChange={setSummaryPrompt} multiline rows={4} />
       <SaveRow pending={update.isPending} saved={update.isSuccess} error={update.error} />
     </form>
   );

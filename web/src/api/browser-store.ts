@@ -3,6 +3,7 @@ import {
   DEFAULT_CONTEXT_TOKENS,
   DEFAULT_GEN_PARAMS,
   DEFAULT_WORLD_SETTINGS,
+  EMPTY_SUMMARY,
   type CharacterDetail,
   type ChatSummary,
   type MessageRecord,
@@ -41,12 +42,16 @@ export function initialState(): BrowserState {
       user_name: t.data.defaultUserName,
       user_persona: '',
       system_prompt: t.data.defaultSystemPrompt,
+      summary_prompt: t.data.defaultSummaryPrompt,
       world: { ...DEFAULT_WORLD_SETTINGS },
     },
     profile: { id: 1, ...DEFAULT_PROVIDER, params: { ...DEFAULT_GEN_PARAMS }, context_tokens: DEFAULT_CONTEXT_TOKENS },
     usage: { day: today(), requests: 0 },
   };
 }
+
+/** Values that upgrade() fills in for data saved by older versions. */
+export const STATE_DEFAULTS = { summaryPrompt: t.data.defaultSummaryPrompt };
 
 export let state: BrowserState = initialState();
 const avatarUrls = new Map<number, string>();
@@ -55,7 +60,7 @@ let ready: Promise<void> | null = null;
 /** Every API call awaits this first: loads IndexedDB (and migrates old data) once. */
 export function ensureReady(): Promise<void> {
   ready ??= (async () => {
-    state = (await loadState()) ?? initialState();
+    state = (await loadState(STATE_DEFAULTS)) ?? initialState();
     await Promise.all(state.characters.filter((c) => c.has_avatar).map((c) => refreshAvatarUrl(c.id)));
   })();
   return ready;
@@ -132,6 +137,8 @@ export function findChat(id: number): StoredChat {
 }
 
 export function toCharacterDetail(c: StoredCharacter): CharacterDetail {
+  const chats = state.chats.filter((x) => x.character_id === c.id);
+  const latest = chats.reduce<StoredChat | null>((a, b) => (!a || b.updated_at > a.updated_at ? b : a), null);
   return {
     id: c.id,
     name: c.card.data.name,
@@ -141,13 +148,18 @@ export function toCharacterDetail(c: StoredCharacter): CharacterDetail {
     avatar_url: avatarUrls.get(c.id) ?? null,
     world_book_id: c.world_book_id,
     updated_at: c.updated_at,
+    creator: c.card.data.creator,
+    chat_count: chats.length,
+    last_chat_id: latest?.id ?? null,
+    last_chat_at: latest?.updated_at ?? null,
     card: c.card,
   };
 }
 
 export function toChatSummary(chat: StoredChat): ChatSummary {
   const ch = findCharacter(chat.character_id);
-  const last = state.messages.filter((m) => m.chat_id === chat.id).at(-1);
+  const messages = chatMessages(chat.id);
+  const last = messages.at(-1);
   return {
     id: chat.id,
     title: chat.title,
@@ -157,6 +169,7 @@ export function toChatSummary(chat: StoredChat): ChatSummary {
     avatar_url: avatarUrls.get(ch.id) ?? null,
     updated_at: chat.updated_at,
     last_message: last?.content ?? null,
+    message_count: messages.length,
   };
 }
 
@@ -174,14 +187,42 @@ export function toWorldSummary(w: WorldBook): WorldBookSummary {
 }
 
 export function newChat(characterId: number, title: string): StoredChat {
-  return { id: nextId(), title, character_id: characterId, author_note: { ...DEFAULT_AUTHOR_NOTE }, updated_at: now() };
+  return {
+    id: nextId(),
+    title,
+    character_id: characterId,
+    author_note: { ...DEFAULT_AUTHOR_NOTE },
+    summary: { ...EMPTY_SUMMARY },
+    updated_at: now(),
+  };
+}
+
+export const chatMessages = (chatId: number) => state.messages.filter((m) => m.chat_id === chatId);
+
+export function findMessage(chatId: number, messageId: number): MessageRecord {
+  const m = state.messages.find((x) => x.id === messageId && x.chat_id === chatId);
+  if (!m) throw new ApiRequestError('NOT_FOUND', t.data.notFound.message, 404);
+  return m;
+}
+
+/** Swaps a stored message for an updated copy (swipe helpers return new records). */
+export function putMessage(next: MessageRecord): MessageRecord {
+  const i = state.messages.findIndex((m) => m.id === next.id);
+  if (i >= 0) state.messages[i] = next;
+  touchChat(next.chat_id);
+  return next;
+}
+
+export function touchChat(chatId: number) {
+  const chat = state.chats.find((c) => c.id === chatId);
+  if (chat) chat.updated_at = now();
 }
 
 export function addMessage(
   chatId: number,
   role: MessageRecord['role'],
   content: string,
-  extra: Partial<Pick<MessageRecord, 'status' | 'prompt_tokens' | 'completion_tokens'>> = {},
+  extra: Partial<Pick<MessageRecord, 'status' | 'prompt_tokens' | 'completion_tokens' | 'swipes' | 'swipe_id'>> = {},
 ): MessageRecord {
   const prev = state.messages.filter((m) => m.chat_id === chatId).at(-1);
   const msg: MessageRecord = {
@@ -194,10 +235,10 @@ export function addMessage(
     prompt_tokens: extra.prompt_tokens ?? null,
     completion_tokens: extra.completion_tokens ?? null,
     created_at: now(),
+    ...(extra.swipes && extra.swipes.length > 1 ? { swipes: extra.swipes, swipe_id: extra.swipe_id ?? 0 } : {}),
   };
   state.messages.push(msg);
-  const chat = state.chats.find((c) => c.id === chatId);
-  if (chat) chat.updated_at = now();
+  touchChat(chatId);
   return msg;
 }
 

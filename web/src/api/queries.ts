@@ -73,6 +73,7 @@ export function useCreateChat() {
     onSuccess: (chat: ChatDetail) => {
       qc.setQueryData(keys.chat(chat.id), chat);
       void qc.invalidateQueries({ queryKey: keys.chats, exact: true });
+      void qc.invalidateQueries({ queryKey: keys.characters });
     },
   });
 }
@@ -84,6 +85,7 @@ export function useDeleteChat() {
     onSuccess: (_d, id) => {
       qc.removeQueries({ queryKey: keys.chat(id) });
       void qc.invalidateQueries({ queryKey: keys.chats, exact: true });
+      void qc.invalidateQueries({ queryKey: keys.characters });
     },
   });
 }
@@ -154,4 +156,48 @@ export function useUpdateAuthorNote(chatId: number) {
 export function useAddFantasyExample() {
   const refresh = useRefreshAll();
   return useMutation({ mutationFn: () => api.addFantasyExample(), onSuccess: refresh });
+}
+
+/** Chat-changing calls that return the updated chat: store it and refresh the chat list and characters (counts). */
+function useChatUpdate<V>(chatId: number, fn: (vars: V) => Promise<ChatDetail>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (chat) => {
+      qc.setQueryData(keys.chat(chatId), chat);
+      void qc.invalidateQueries({ queryKey: keys.chats, exact: true });
+    },
+  });
+}
+
+export const useEditMessage = (chatId: number) =>
+  useChatUpdate(chatId, ({ id, content }: { id: number; content: string }) => api.editMessage(chatId, id, content));
+export const useDeleteMessage = (chatId: number) => useChatUpdate(chatId, (id: number) => api.deleteMessage(chatId, id));
+export const useSwipeMessage = (chatId: number) =>
+  useChatUpdate(chatId, ({ id, index }: { id: number; index: number }) => api.swipeMessage(chatId, id, index));
+export const useDeleteSwipe = (chatId: number) => useChatUpdate(chatId, (id: number) => api.deleteSwipe(chatId, id));
+export const useRenameChat = (chatId: number) => useChatUpdate(chatId, (title: string) => api.renameChat(chatId, title));
+export const useUpdateSummary = (chatId: number) => useChatUpdate(chatId, (content: string) => api.updateSummary(chatId, content));
+
+export function useSummarizeChat(chatId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (signal: AbortSignal) => api.summarizeChat(chatId, signal),
+    onSuccess: ({ chat }) => {
+      qc.setQueryData(keys.chat(chatId), chat);
+      void qc.invalidateQueries({ queryKey: keys.settings }); // usage counter
+    },
+  });
+}
+
+export function useBranchChat(chatId: number) {
+  const qc = useQueryClient();
+  const refresh = useRefreshAll();
+  return useMutation({
+    mutationFn: (messageId: number) => api.branchChat(chatId, messageId),
+    onSuccess: (chat) => {
+      qc.setQueryData(keys.chat(chat.id), chat);
+      refresh();
+    },
+  });
 }

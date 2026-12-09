@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'stage-*']
   pull_request:
   workflow_dispatch:
 
@@ -21,3 +21,10 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      # The built site, so a branch can be tried before it reaches GitHub Pages.
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: web/dist
+          retention-days: 3
