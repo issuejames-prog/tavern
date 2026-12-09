@@ -79,13 +79,13 @@
 
 | 路由 | 頁面 | 職責 |
 | --- | --- | --- |
-| `/` | 大廳 | 最近對話、快速開始新對話；未設定金鑰時顯示提示 |
-| `/chat/:chatId` | 聊天 | 串流對話、中止、Prompt 預算顯示、作者備註 |
-| `/characters` | 角色庫 | 列表、匯入（按鈕＋拖曳）、匯出 PNG／JSON、刪除、加入範例 |
+| `/` | 大廳 | 最近對話、角色（繼續上次／新對話）、所有對話（可搜尋）；未設定金鑰時顯示提示 |
+| `/chat/:chatId` | 聊天 | 串流對話、中止、訊息操作（§3.3）、Prompt 預算與完整 Prompt、作者備註、前情提要 |
+| `/characters` | 角色庫 | 搜尋、標籤篩選、排序（最近聊過／最近編輯／名稱）、開始或繼續對話、匯入（按鈕＋拖曳）、匯出 PNG／JSON、刪除、加入範例 |
 | `/characters/:id` | 角色編輯 | 依 §4.2 排列：基本資料 → 描述（Ali:Chat）→ 角色備註（PList）→ 第一條訊息 → 世界書 → 選填欄位；右側為撰寫檢查與寫卡指南；`/characters/new` 為新增 |
 | `/worlds` | 世界書列表 | 列表、新增、匯入（按鈕＋拖曳）、匯出、刪除、加入範例 |
 | `/worlds/:id` | 世界書編輯 | 左：設定與條目清單（依提示順序排列、可搜尋）；中：條目編輯；右：世界書指南 |
-| `/settings` | 設定 | 金鑰、暱稱／使用者角色描述／系統指令、模型與參數、世界書總體參數、今日用量、備份還原、外觀 |
+| `/settings` | 設定 | 金鑰、暱稱／使用者角色描述／系統指令／前情提要整理指令、模型與參數、世界書總體參數、今日用量、備份還原、外觀 |
 
 新增頁面：一個路由一個 `XxxPage.tsx`，掛在 `App.tsx` 的 `AppShell` 之下，並更新本表。
 
@@ -105,8 +105,11 @@
 
 - 訊息串列：使用者在右（淡色泡泡），角色在左（頭像＋純文字）；逐字串流顯示。
 - 輸入區：多行輸入，Enter 送出、Shift+Enter 換行，**輸入法組字中不得送出**；生成中顯示「停下」。
-- 頂部：角色、模型、Prompt 預算計（點開看觸發的世界書、插入的備註、被裁切內容）、作者備註、閱讀模式、刪除對話（需確認）。
-- 每則訊息的操作依路線圖擴充（複製 → 編輯、重新生成、刪除、分支）。
+- 頂部：角色、對話名稱與模型、Prompt 預算計（點開看觸發的世界書、插入的備註、被裁切內容，連到完整 Prompt）、作者備註；「⋯」選單：前情提要、完整 Prompt、重新命名、閱讀模式、刪除對話（需確認）。
+- 每則訊息的操作（滑過或聚焦時出現，觸控螢幕常駐）：複製、編輯（Ctrl+Enter 儲存、Esc 取消）、從這裡分支（複製到此為止成為新對話）、刪除（需確認）。
+- **版本（swipes）**：只有最新一則角色回覆可切換版本；「›」在最後一個版本時＝重新生成；可刪除目前版本（需確認）。新對話的第一條訊息以「第一條訊息＋其他開場白」為版本，可直接切換開場白（不呼叫模型）。
+- 輸入框空白時：「接著寫」（延續最新一則回覆）、「讓角色繼續」（不說話、讓角色寫下一則）。
+- 較舊的訊息被裁切而前情提要沒涵蓋時，輸入框上方提示「整理前情」。
 
 ---
 
@@ -128,12 +131,15 @@
 
 | 順序 | 內容 | 永久／臨時 | 空間不足時 |
 | --- | --- | --- | --- |
-| 1 | 系統指令 → 世界書「角色設定之前」→ 描述 → 個性摘要 → 情境 → 世界書「角色設定之後」→ 使用者的角色描述 | 永久 | 必留（世界書條目可裁切） |
+| 1 | 系統指令 → 世界書「角色設定之前」→ 描述 → 個性摘要 → 情境 → 世界書「角色設定之後」→ 使用者的角色描述 → 前情提要 | 永久 | 必留（世界書條目可裁切） |
 | 2 | 對話範例（`mes_example`） | 臨時 | **最先捨棄** |
 | 3 | 聊天歷史（舊 → 新，第一條訊息也在其中）＋使用者最新訊息 | 臨時 | 從最舊開始裁切；最新訊息必留 |
 | ↳ | **依深度插入**（從最新訊息往上數，0 = 最新訊息之後）：世界書 @D 條目 → 角色備註 → 〔世界書「作者備註之前」＋作者備註＋世界書「作者備註之後」〕 | 永久 | 必留（世界書條目可裁切） |
 | 4 | 收尾指令（`post_history_instructions`） | 永久 | 必留 |
+| 5 | 只在「接著寫」：續寫提示 → 被延續的回覆（assistant，prefill） | 臨時 | 必留 |
 
+- 三種生成：**送出**（有新訊息；空白＝讓角色繼續，不存使用者訊息）、**重新生成**（最新回覆多一個版本；最後是使用者訊息時＝回覆它）、**接著寫**（延續最新回覆）。邏輯在 `web/src/api/browser-chat.ts` 的 `turnFor`。
+- 前情提要（每段對話各自保存）：**只在使用者按下按鈕時**呼叫模型（§6.3），把「上次整理之後、最新 4 則之前」的訊息併入提要；可手動修改；整理指令在設定頁。
 - 變數替換：`{{char}}` → 角色名、`{{user}}` → 使用者暱稱（也支援舊式 `<BOT>`／`<USER>`）。
 - 作者備註（每段對話各自設定）：預設深度 4、頻率 1（每次）；頻率 N = 每 N 次使用者發言插入一次，0 = 停用。內容空白時，深度仍作為「作者備註前／後」世界書條目的錨點。
 - 角色備註：角色卡 `extensions.depth_prompt`（`prompt`、`depth`、`role`），與 SillyTavern 相容，隨卡匯出；預設深度 4。
@@ -197,7 +203,7 @@
 
 ### 4.6 資料儲存
 
-- 結構定義於 `web/src/api/browser-db.ts` 的 `BrowserState`，帶 `version`（目前 3）。
+- 結構定義於 `web/src/api/browser-db.ts` 的 `BrowserState`，帶 `version`（目前 4）。訊息的其他版本存在 `swipes`／`swipe_id`（與 SillyTavern 同名），`content` 永遠等於目前顯示的版本。
 - 改結構：提高 `version`，在 `upgrade()` 加入舊版 → 新版轉換，**既有使用者的資料不得失效**；備份還原也走同一個 `upgrade()`。
 - 備份檔（`format: "tavern-backup"`）包含全部資料與頭像，**不含 API 金鑰**。
 
@@ -205,7 +211,7 @@
 
 - 頁面與元件只透過 `TavernApi`（`web/src/api/types.ts`）與 `queries.ts` 取資料。
 - 錯誤一律丟 `ApiRequestError(code, 人看得懂的訊息)`。
-- 對話以 `StreamEvent` 回報：`user_saved` → `prompt` → `delta`… → `done`；失敗時 `error`（附已存的部分回覆）。
+- 對話以 `generate(chatId, GenerateRequest)` 進行，以 `StreamEvent` 回報：`user_saved`（只在送出新訊息時）→ `prompt` → `delta`… → `done`（新回覆或更新後的最新回覆）；失敗時 `error`（附已存的部分回覆）。
 
 ### 4.8 介面文字與元件
 
@@ -331,17 +337,17 @@
 
 # 第二部分｜目前執行狀況（隨進度更新）
 
-> 最後更新：2026-11-04
+> 最後更新：2026-12-09
 
 ## 7. 路線圖與目前階段
 
-**目前階段：階段二（角色與世界書）——已依兩份寫卡指南重新設計並上線，待使用者驗收**
+**目前階段：階段三（創作體驗）——已實作並上線，待使用者驗收**
 
 | 階段 | 內容 | 驗收條件 | 狀態 |
 | --- | --- | --- | --- |
 | 一 MVP | 設定頁與金鑰、串接 OpenRouter、串流對話、聊天紀錄存檔、套用角色卡 | 能與一張角色卡穩定串流聊天 | ✅ 2026-11-03 驗收 |
-| 二 角色與世界書 | 角色卡匯入匯出（PNG／JSON）、角色編輯器與頭像、世界書條目與關鍵字觸發、Token 預算控制、全部資料備份還原；依寫卡指南的撰寫引導、角色備註、作者備註、世界書進階觸發；西幻範例 | 角色卡與世界書能匯入並正確觸發 | 🔄 待驗收 |
-| 三 創作體驗 | 重新生成與分支、編輯任一則訊息、選擇其他開場白、完整 Prompt 預覽、自動摘要前情、故事續寫模式 | 長篇故事不遺忘前情，也不超長度 | ⏳ |
+| 二 角色與世界書 | 角色卡匯入匯出（PNG／JSON）、角色編輯器與頭像、世界書條目與關鍵字觸發、Token 預算控制、全部資料備份還原；依寫卡指南的撰寫引導、角色備註、作者備註、世界書進階觸發；西幻範例 | 角色卡與世界書能匯入並正確觸發 | ✅ 2026-12-09 驗收 |
+| 三 創作體驗 | 重新生成與版本、分支、編輯／刪除任一則訊息、選擇其他開場白、完整 Prompt 預覽、前情提要（手動觸發）、接著寫／讓角色繼續；大廳與角色庫的搜尋、排序、繼續上次 | 長篇故事不遺忘前情，也不超長度 | 🔄 待驗收 |
 | 四 進階擴充 | 多組模型設定、群組聊天、瀏覽器端向量記憶、語音、角色圖片庫、PWA 離線安裝、跨裝置同步（使用者自選雲端） | 依需要逐項驗收 | ⏳ |
 
 ### 7.1 演進歷程
@@ -351,7 +357,8 @@
         └─► 使用者選擇瀏覽器模式：GitHub Pages 上用自己的金鑰真實聊天
               └─► 階段一驗收 ✅
                     └─► 刪除伺服器版，只保留網頁（HTML-only）＋ 階段二功能
-                          └─► 11/04 依「PLists + Ali:Chat」與「世界書」兩份指南重新設計撰寫與觸發規則 ＋ 西幻範例 ◄ 目前
+                          └─► 11/04 依兩份寫卡指南重新設計撰寫與觸發規則 ＋ 西幻範例
+                                └─► 12/09 階段二驗收 ✅ ─► 階段三：創作工具＋大廳／角色庫 ◄ 目前
 ```
 
 決策紀錄：`docs/decisions/2026-11-03-browser-mode.md`、`docs/decisions/2026-11-03-html-only.md`。
@@ -363,34 +370,36 @@ GitHub Pages（gh-pages 分支的靜態檔）
    ▼
 使用者的瀏覽器（React 單頁應用）
    ├─ pages/ 與 components/ ── 只透過 TavernApi（api/types.ts）＋ queries.ts 取資料
+   │    └─ components/chat/：MessageBubble（操作、版本、編輯）、ChatHeader、ChatComposer、
+   │       SummaryDialog、PromptPreviewDialog、RenameDialog、AuthorNoteDialog、PromptBudget
+   │    └─ components/common/：Modal、Menu、SearchInput、icons、ui、files…
    │
    ├─ web/src/api/
-   │    ├─ browser-api.ts     組合以下模組＋對話、設定、作者備註、加入範例
+   │    ├─ browser-api.ts       組合以下模組＋設定、加入範例
+   │    ├─ browser-chats.ts     對話與訊息操作：新增（開場白版本）、改名、編輯、刪除、版本、分支、預覽
+   │    ├─ browser-chat.ts      一次生成（§4.1）：送出／重新生成／接著寫（turnFor → buildPrompt → 串流 → 存檔）
+   │    ├─ browser-summary.ts   前情提要（手動觸發）
    │    ├─ browser-characters.ts / browser-worlds.ts / browser-backup.ts  角色、世界書、備份
-   │    ├─ browser-chat.ts    一次對話（§4.1 的七個步驟）
-   │    ├─ browser-llm.ts     OpenRouter／OpenAI 相容串流（模型轉接層）
-   │    ├─ browser-store.ts   記憶體中的資料、ID、頭像 URL、金鑰讀寫
-   │    ├─ browser-db.ts      IndexedDB 讀寫、版本升級、舊 localStorage 資料搬移
-   │    ├─ browser-images.ts  頭像轉 PNG、無圖時產生卡圖
-   │    ├─ browser-util.ts    共用小工具
-   │    └─ sample-data.ts     範例：莉瑟爾＋艾瑞斯塔王國（西幻）、阿暖
+   │    ├─ browser-llm.ts       OpenRouter／OpenAI 相容串流（模型轉接層）
+   │    ├─ browser-store.ts     記憶體中的資料、ID、訊息輔助、頭像 URL、金鑰讀寫
+   │    ├─ browser-db.ts        IndexedDB 讀寫、版本升級（v1→v4）、舊 localStorage 資料搬移
+   │    ├─ browser-images.ts / browser-util.ts / sample-data.ts
    │
    ├─ shared/src/（純邏輯，Vitest 測試）
-   │    ├─ prompt-assembler.ts  組裝與裁切
-   │    ├─ world-engine.ts      關鍵字掃描（AND／NOT、機率、遞迴）、總體參數、預算取捨
-   │    ├─ world-info.ts        世界書型別、條目選項（readEntry／writeEntry）、SillyTavern ⇄ character_book 轉換、舊資料搬移
-   │    ├─ card-writing.ts      角色備註（depth_prompt）讀寫、撰寫檢查、永久／臨時 token
-   │    ├─ card.ts / card-io.ts / card-png.ts  角色卡正規化、檔案匯入匯出、PNG chunk
-   │    └─ text.ts              變數替換、Token 估算
+   │    ├─ prompt-assembler.ts  組裝與裁切（含前情提要、接著寫的 prefill）
+   │    ├─ chat-tools.ts        版本（swipes）、開場白版本、前情提要的選取與請求
+   │    ├─ library.ts           角色與對話的搜尋、篩選、排序
+   │    ├─ world-engine.ts / world-info.ts / card-writing.ts / card*.ts / text.ts
    │
-   ├──► IndexedDB「tavern」：state（全部資料，BrowserState v3）、blobs（頭像）
+   ├──► IndexedDB「tavern」：state（全部資料，BrowserState v4）、blobs（頭像）
    ├──► localStorage：tavern-openrouter-key（金鑰）、tavern-ui-prefs（主題／閱讀模式）
    └──► https://openrouter.ai（CSP 唯一允許的外部連線）
 ```
 
-**參數現值**：預設模型 `deepseek/deepseek-chat-v3-0324`、上下文 8192、單次回覆 600、溫度 0.9、Top P 0.95；每日生成上限 300 次；世界書總體參數：掃描深度 2 對、上下文 25%、預算上限 0、遞迴開、全字匹配關；角色備註與作者備註預設深度 4、作者備註頻率 1；Token 估算：中日韓字約 1 token／字，其他約 3.5 字元／token。
+**參數現值**：預設模型 `deepseek/deepseek-chat-v3-0324`、上下文 8192、單次回覆 600、溫度 0.9、Top P 0.95；每日生成上限 300 次（前情提要也計入）；世界書總體參數：掃描深度 2 對、上下文 25%、預算上限 0、遞迴開、全字匹配關；角色備註與作者備註預設深度 4、作者備註頻率 1；前情提要保留最新 4 則不整理、溫度上限 0.5；Token 估算：中日韓字約 1 token／字，其他約 3.5 字元／token。
 
 **發布流程**：推到 `main` → `ci.yml`（typecheck、test、build）＋ `pages.yml`（build 後強制推送到 `gh-pages`）→ <https://issuejames-prog.github.io/tavern/>。
+推到 `stage-*` 分支 → `ci.yml` 檢查後把建置結果推到 `preview` 分支（不影響正式網頁），用於上線前以 Playwright 實測；確認後再合併到 `main`。
 
 ## 9. 已實作功能
 
@@ -399,43 +408,44 @@ GitHub Pages（gh-pages 分支的靜態檔）
 - 設定頁：金鑰（只存本瀏覽器）、暱稱、系統指令、模型與生成參數、今日用量、主題與閱讀模式。
 - 大廳、聊天頁、角色列表與基本編輯器；兩位範例角色。
 
-### 階段二（待驗收）
+### 階段二（2026-12-09 驗收）
 - **角色卡**：PNG（`chara`／`ccv3`）與 JSON 匯入匯出，V1／V2／V3，未知欄位完整保留；按鈕或拖曳匯入；PNG 卡圖自動成為頭像，也可上傳 PNG／JPG／WebP；沒有圖片時匯出會產生一張頭像色＋首字的卡圖。
 - **角色編輯器**：全部 V2 欄位（含其他開場白清單、作者、版本）、綁定世界書、匯出按鈕。
 - **世界書**：列表（全域標記、條目數、綁定的角色）；編輯器左右分欄（設定＋可搜尋條目清單／條目編輯）；主要／次要關鍵字、常駐、啟用、區分大小寫、優先度、插入順序、位置、即時 Token 估算；匯入 SillyTavern World Info 或角色卡內嵌 `character_book`；匯出 SillyTavern 格式；匯入含世界書的角色卡時自動建立並綁定。
 - **Token 預算**：聊天頁頂部的預算計顯示用量、觸發條目、被略過的世界書／歷史／範例。
 - **儲存與備份**：改用 IndexedDB，階段一 localStorage 資料首次開啟時自動搬移；設定頁「匯出全部資料／從備份還原」（還原前需確認，備份不含金鑰）；瀏覽器不能存資料（無痕模式）時顯示警告。
 
-### 階段二追加：依寫卡指南重新設計（2026-11-04，待驗收）
+### 階段二追加：依寫卡指南重新設計（2026-11-04）
 - **Prompt**：依深度插入（角色備註＝PList、每段對話的作者備註、世界書 @D）；世界書五種插入位置；使用者的角色描述。
 - **世界書觸發**：AND／NOT 四種邏輯、觸發機率、遞迴掃描與兩種遞迴旗標；總體參數移到設定頁（掃描深度以「對」計、上下文百分比、預算上限、全字匹配）；預算依「常駐＞關鍵字＞遞迴＞插入順序」取捨。
 - **撰寫引導**：角色編輯器依「描述（Ali:Chat）→ 角色備註（PList）→ 第一條訊息」排列，附模板、永久／臨時標籤與 token 數、即時撰寫檢查、寫卡指南；世界書編輯器的條目清單依提示順序排列並標示位置與順序，附世界書指南。
 - **範例**：西幻角色卡「莉瑟爾」＋ 14 條目世界書「艾瑞斯塔王國」（新安裝自動建立；「加入西幻範例」按鈕；`examples/` 可下載 PNG／JSON）。
 
-## 10. 最近一次改動的重點（2026-11-04：依寫卡指南重新設計）
+### 階段三（2026-12-09，待驗收）
+- **訊息操作**：每則訊息可複製、編輯、從這裡分支、刪除（需確認）；最新一則回覆可重新生成、切換版本（‹ 2／3 ›，在最後一個版本按 › 會重新生成）、刪除目前版本。
+- **其他開場白**：新對話的第一條訊息以「第一條訊息＋其他開場白」為版本，直接切換，不呼叫模型。
+- **接著寫／讓角色繼續**：輸入框空白時出現；接著寫把最新回覆當 prefill 讓模型接下去，讓角色繼續則不存使用者訊息、直接要下一則回覆。
+- **完整 Prompt**：「下一次送出（預覽，含輸入框草稿）」與「上一次實際送出」兩個分頁，逐則列出角色與 token 數，可複製。
+- **前情提要**：每段對話一份，可編輯／清除；按「請模型整理前情」才呼叫模型（一次一輪，剩餘訊息可再按）；舊訊息被裁切且未整理時在輸入框上方提示；整理指令可在設定頁修改；分支時只帶走不超過分支點的提要。
+- **聊天頁頂部**：對話名稱與模型；「⋯」選單收納前情提要、完整 Prompt、重新命名、閱讀模式、刪除對話。
+- **大廳**：角色依最近聊過排序，「繼續上次／新對話」；超過 4 段對話時出現可搜尋的「所有對話」。
+- **角色庫**：搜尋（名字、標籤、作者、描述）、標籤篩選、三種排序、對話數與上次聊天時間、開始對話／繼續上次；匯出與刪除收進「⋯」選單。
 
-1. **依據**：使用者提供的兩份 PDF——《PLists + Ali:Chat 寫作指南》與《世界書》教學；與舊設計衝突處一律依指南修改（使用者指示）。
-2. **Prompt 組裝（`shared/src/prompt-assembler.ts`）**：改為「系統＋世界書前＋角色＋世界書後＋使用者角色描述 → 對話範例 → 聊天（中間依深度插入）→ 收尾指令」；新增 `DepthNote`（角色備註、作者備註），世界書片段加 `depth`、`rank`，報告新增 `notes`。
-3. **世界書（`world-info.ts`、`world-engine.ts`）**：條目選項改存在與 SillyTavern 相同的 `extensions` 鍵；`readEntry`／`writeEntry`；AND／NOT、機率、遞迴、全字匹配；總體參數 `WorldActivationSettings`；預算排序 `rankOf`；`WorldBook` 移除 `scan_depth`、`token_budget`（保留在 `extra`）；`migrateEntry` 搬移舊資料。介面拿掉「優先度」。
-4. **角色卡撰寫（`card-writing.ts`）**：角色備註＝`extensions.depth_prompt`；`lintCard` 七項檢查；`cardTokens` 永久／臨時統計。
-5. **型別（`shared/src/api.ts`）**：`AuthorNote`、`ChatDetail.author_note`、`AppSettings.user_persona`／`world`、`PromptInfo.notes`。
-6. **儲存（`browser-db.ts`）**：`BrowserState` v3；`upgrade()` 依序 v1 → v2 → v3，備份還原也走同一條路。
-7. **API 拆檔**：`browser-api.ts` 拆成 `browser-characters.ts`、`browser-worlds.ts`、`browser-backup.ts`、`browser-util.ts`；新增 `updateAuthorNote`、`addFantasyExample`；供應商預設值移到 `browser-llm.ts`。
-8. **介面**：`CharacterEditPage`（重排＋`TextBlock`＋`WritingAside`）、`EntryEditor`（狀態、邏輯、五種位置、深度、機率、遞迴旗標）、`WorldEditPage`（三欄＋指南）、設定頁（使用者角色描述、世界書觸發設定；拆成 `components/settings/`）、聊天頁（作者備註對話框、預算計顯示備註）、`GuidePanel`、`ExampleButton`。
-9. **i18n**：補齊資料層與相對時間的文字；指南、模板、檢查訊息；拆出 `i18n/zh-TW/editor.ts`、`worlds.ts`。
-10. **範例**：`sample-data.ts` 與 `examples/`（PNG 卡圖為自繪 SVG 轉出），內容通過 `lintCard`；調整關鍵字避免與地名重疊（例如不用「斷劍」以免誤中「斷劍酒館」），背景條目關閉遞迴觸發避免連鎖。
-11. **驗證**：核心單元測試 40 項通過（新增 `card-writing.test.ts`，改寫 `world-engine.test.ts`、`prompt-assembler.test.ts`）；CI 通過；以 Playwright 對部署版本實測：新安裝範例、撰寫檢查、條目排序、作者備註、Prompt 版面（角色備註／常駐 @4／作者備註區塊位置）、加入範例（含卡圖頭像）、v2 備份還原升級、深色模式。
+## 10. 最近一次改動的重點（2026-12-09：階段三）
 
-## 10.1 前一次改動（2026-11-03：HTML-only ＋ 階段二）
+1. **依據**：使用者驗收階段二並要求進行階段三、完善創作體驗與介面；介面優先「大廳與角色庫」「聊天頁訊息操作」；前情提要選擇「手動按鈕＋快滿時提醒」（不自動呼叫模型）。
+2. **核心（`shared/`）**：`prompt-assembler.ts` 支援 `latestUser: null`、`continueFrom`（prefill，永遠放最後且不被裁切）、`summary`（放在永久層最後）；新增 `chat-tools.ts`（版本、開場白版本、前情提要選取 `pickForSummary` 與請求 `summaryRequest`）、`library.ts`（搜尋、標籤、排序）。
+3. **型別（`shared/src/api.ts`）**：`MessageRecord.swipes`／`swipe_id`、`StorySummary`、`ChatDetail.summary`、`ChatSummary.message_count`、`CharacterSummary.creator`／`chat_count`／`last_chat_id`／`last_chat_at`、`AppSettings.summary_prompt`、`PromptInfo.summary_included`／`unsummarized_dropped`、`PromptPreview`、`GenerateRequest`。
+4. **儲存**：`BrowserState` v4；`upgrade(raw, defaults)` 新增 v3 → v4（每段對話加空白提要、設定加整理指令）；備份還原同一條路。
+5. **資料層**：`browser-chat.ts` 改為 `turnFor`（決定歷史、新訊息、目標回覆）＋ `buildPrompt`（也供預覽）＋ 串流存檔（新回覆／新版本／接在後面）；新增 `browser-chats.ts`、`browser-summary.ts`；`TavernApi` 新增 `renameChat`、`editMessage`、`deleteMessage`、`swipeMessage`、`deleteSwipe`、`branchChat`、`previewPrompt`、`getLastPrompt`、`summarizeChat`、`updateSummary`。
+6. **介面**：`MessageBubble` 重寫；新增 `ChatHeader`、`SummaryDialog`、`PromptPreviewDialog`、`RenameDialog`、`Modal`、`Menu`、`SearchInput`、`icons`；`ChatComposer` 由頁面持有草稿（供預覽）；`HomePage`、`CharactersPage` 改版；設定頁加「前情提要的整理指令」。
+7. **i18n**：拆出 `i18n/zh-TW/chat.ts`、`library.ts`（大廳與角色庫）。
+8. **CI**：`stage-*` 分支的建置推到 `preview` 分支，供上線前實測。
+9. **驗證**：單元測試 53 項通過（新增 `chat-tools.test.ts`、`library.test.ts`，`prompt-assembler.test.ts` 加 3 項）；CI 通過；Playwright 對 preview 建置實測：開場白切換、送出、重新生成與切換版本、接著寫（prefill 與續寫提示）、讓角色繼續、編輯、刪除、分支、完整 Prompt 兩個分頁、前情提要整理與帶入下一次 Prompt、裁切提示、角色庫搜尋／排序／標籤、大廳繼續上次、v3 備份還原升級、窄螢幕無橫向捲動、深色模式、無 console 錯誤。
 
-1. **刪除伺服器版**：移除 `server/`（Hono、SQLite、Drizzle、登入、`.env`）、煙霧測試、migration 工作流程；npm workspaces 只剩 `shared`、`web`。`TavernApi` 只剩瀏覽器實作，移除登入頁與 hash／browser 兩種路由的分支。
-2. **儲存層改寫**：`browser-db.ts`（IndexedDB、`BrowserState` v2、`upgrade()` 由 v1 升級）＋ `browser-store.ts`（記憶體快取、頭像 object URL、金鑰）；原本單一的 `browser-api.ts` 拆出 `browser-chat.ts`、`browser-images.ts`。
-3. **核心邏輯擴充（shared/）**：新增 `card-png.ts`（自寫 PNG chunk 與 CRC32，無套件）、`card-io.ts`、`world-info.ts`、`world-engine.ts`；`card.ts` 支援 V3 並修補格式不良的欄位；`prompt-assembler.ts` 的世界書片段加入 `position`、`label`，回報 `worldLabels`。
-4. **型別調整（shared/api.ts）**：角色與對話摘要加 `avatar_url`、`world_book_id`；新增 `WorldBookSummary`、`PromptInfo`、`StreamEvent` 的 `prompt` 事件；`SettingsResponse.profiles[]` 改為單一 `profile`；移除伺服器專用欄位（`key_env` 等）。
-5. **新頁面與元件**：`WorldEditPage`、`components/world/EntryEditor`、`components/chat/PromptBudget`、`components/common/files`（`FileButton`、`DropZone`、`Notice`）；`Avatar` 支援圖片；角色、世界書、設定頁改寫。
-6. **安全**：CSP 改為所有建置都注入，`img-src` 加入 `blob:`（頭像）；備份還原的 data URL 改為本地解碼，不用 `fetch()`（CSP 不允許）。
-7. **測試與 CI**：新增 `card-io.test.ts`（6 項）、`world-engine.test.ts`（10 項），共 25 項全部通過；新增自製 fixtures（`sample-card-v2.json`、`sample-world-st.json`）；CI 簡化為 typecheck、test、build。
-8. **驗證**：以 Playwright 對實際部署的網頁跑完整流程——v1 資料搬移、PNG 卡匯入並自動建立世界書、SillyTavern 世界書匯入、關鍵字與常駐條目觸發（未綁定的世界書不觸發）、PNG 匯出內容完整、備份不含金鑰、深淺色畫面。
+## 10.1 前一次改動（2026-11-04：依寫卡指南重新設計）
+
+依《PLists + Ali:Chat 寫作指南》與《世界書》教學重做 Prompt 版面（依深度插入、五種世界書位置、使用者角色描述）、世界書觸發（AND／NOT、機率、遞迴、總體參數、預算取捨）、角色卡撰寫引導（Ali:Chat 描述、PList 角色備註、撰寫檢查）、作者備註，以及西幻範例「莉瑟爾＋艾瑞斯塔王國」；儲存升到 v3。
 
 ---
 ---
@@ -458,32 +468,31 @@ GitHub Pages（gh-pages 分支的靜態檔）
 | API 費用失控 | 每日 300 次上限、顯示用量、限制單次輸出、建議金鑰額度 | 已實作 |
 | 角色卡／世界書格式不相容 | 保留未知欄位；V1／V2／V3；條目選項使用 SillyTavern 相同鍵名；雙向轉換有測試 | 已實作；尚未用大量真實社群卡測試 |
 | IndexedDB 容量或瀏覽器清理 | 頭像上限 8 MB／張；備份 | 尚未申請 `navigator.storage.persist()` |
-| 長篇故事遺忘前情 | 世界書、角色備註與作者備註持續提醒；階段三自動摘要 | 部分；摘要在階段三 |
+| 長篇故事遺忘前情 | 世界書、角色備註與作者備註持續提醒；前情提要（手動觸發）＋舊訊息被裁切時提示整理 | 已實作 |
+| 「接著寫」依賴 assistant prefill，部分模型不支援 | 另加一段續寫提示；不支援的模型可能重寫開頭，可用「編輯」修正 | 已實作；依模型而異 |
+| 前情提要額外費用 | 只在按下按鈕時呼叫一次、計入每日上限；溫度最高 0.5；最新 4 則不整理 | 已實作 |
+| 摘要內容與實際劇情不符 | 提要可直接編輯或清除；分支時若提要涵蓋分支點之後的內容就不帶過去 | 已實作 |
 | 範圍失控、變成重寫 SillyTavern | 嚴守階段範圍，新功能先對照路線圖 | 持續 |
 
 ## 12. 接下來的進行方向
 
-1. **使用者驗收階段二**：
-   - 在「角色」或「世界書」頁按「加入西幻範例」（或匯入 `examples/` 的檔案），打開角色編輯器看撰寫檢查與指南。
-   - 跟莉瑟爾聊幾句，提到「灰燼森林」「王冠被偷」，點開預算計確認觸發條目與「角色備註 @4」。
-   - 試著設定作者備註、匯入自己常用的 SillyTavern 角色卡與世界書。
-   - 通過後把 §7 更新為「階段二 ✅」。
-2. **階段三（驗收後開始），建議順序**：
-   1. 重新生成與編輯訊息（利用既有的 `parent_id`，先做線性版本，再做分支切換）。
-   2. 開新對話時選擇其他開場白（`alternate_greetings` 已能編輯與保存）。
-   3. 完整 Prompt 預覽（把預算計展開成實際送出的每則訊息，方便對照 §4.1 的版面）。
-   4. 故事續寫模式（讓角色接著上一則繼續寫）。
-   5. 自動摘要前情（**會增加 API 費用，須先取得同意**；摘要可寫進作者備註或常駐 @D 條目，沿用現有的深度插入機制）。
-3. 階段四依使用者需要挑選（群組聊天時再實作世界書的「篩選／排除角色」）。
+1. **使用者驗收階段三**：
+   - 開新對話，用「‹ ›」切換莉瑟爾的開場白。
+   - 聊幾句後試試：滑過訊息出現的「編輯／分支／刪除」；最新回覆按 › 重新生成並切換版本；輸入框空白時按「接著寫」與「讓角色繼續」。
+   - 「⋯ → 完整 Prompt」對照送出的內容；聊久一點（或在設定把上下文調小）後，依提示按「整理前情」，確認提要出現在下一次的 Prompt。
+   - 在大廳與角色庫試搜尋、標籤、排序、「繼續上次」。
+   - 通過後把 §7 更新為「階段三 ✅」。
+2. **階段三的後續小項（使用者有需要再做）**：故事模式的排版（全寬、無頭像的連續閱讀）、版本瀏覽在舊訊息上的唯讀顯示、匯出對話（純文字／SillyTavern jsonl）。
+3. **階段四**依使用者需要挑選（群組聊天時再實作世界書的「篩選／排除角色」）。
 
 ## 13. 待確認事項
 
 - [ ] **舊金鑰**：2026-11-03 曾把含金鑰的 `.env` 上傳到公開 repo（已刪除檔案，但仍在 git 歷史）。使用者是否已在 OpenRouter 撤銷？是否要改寫 git 歷史清除（不可復原，需同意）？
-- [ ] **階段二驗收結果**。
-- [ ] **掃描深度的單位**：目前依指南以「對」計（1 = 最新訊息＋角色最近一則回覆）。SillyTavern 實際以「則」計；若使用者希望與 SillyTavern 完全一致，需改為以則計（影響 §4.4 與設定頁說明）。
+- [ ] **階段三驗收結果**。
+- [ ] **掃描深度的單位**：目前依指南以「對」計（1 = 最新訊息＋角色最近一則回覆）。SillyTavern 實際以「則」計；若使用者希望完全一致，需改為以則計。
 - [ ] **預設模型 ID**：目前 `deepseek/deepseek-chat-v3-0324`，是否改為使用者常用的模型？
-- [ ] **自動摘要（階段三）**：可接受的額外 API 費用與觸發頻率。
 - [ ] **是否申請持久化儲存**（`navigator.storage.persist()`，降低瀏覽器自動清除資料的機率；部分瀏覽器會跳出詢問）。
+- [x] 前情提要的觸發方式：手動按鈕＋快滿時提醒（2026-12-09 使用者選擇）。
 
 ## 14. 守則遵守確認
 
@@ -504,17 +513,17 @@ GitHub Pages（gh-pages 分支的靜態檔）
 - [ ] CI 全部通過，並以瀏覽器實際操作驗證。
 - [ ] 已更新第二部分（進度、改動）與第三部分（風險、方向、待確認）。
 
-### 14.2 目前程式碼的遵守情況（2026-11-04 掃描結果）
+### 14.2 目前程式碼的遵守情況（2026-12-09 掃描結果）
 
 | 守則 | 結果 | 說明 |
 | --- | --- | --- |
-| 金鑰不進 repo／備份 | ✅ | 目前檔案中沒有金鑰；備份經實測不含金鑰。**歷史紀錄中仍有舊金鑰**（§13）。 |
-| CSP 只允許 OpenRouter | ✅ | `web/vite.config.ts` 注入；範例卡圖為同源檔案。 |
-| 不用 `dangerouslySetInnerHTML`／`any`／原生 `confirm()` | ✅ | 0 處。 |
-| 資料存取只在 `api/browser-*.ts` | ✅ | 頁面與元件未直接讀寫 IndexedDB／localStorage。 |
-| 介面文字只在 i18n | ✅ | 上次的落差已修正（資料層錯誤訊息、預設文字、相對時間都移入 i18n）。 |
-| 單檔約 300 行以內 | ✅ | 上次的 `browser-api.ts` 已拆分；目前最大的是 `world-info.ts`（約 295 行）與 `CharacterEditPage.tsx`（約 290 行），接近上限，再擴充時要拆。 |
-| 供應商差異只在 `browser-llm.ts` | ✅ | 預設位址、模型、取得金鑰網址已移入；其餘提到 OpenRouter 的只有介面文字與 `provider` 型別值。 |
-| 顏色只在 tokens | ⚠️ | `browser-images.ts` 仍有兩個備援色碼（讀不到 CSS 變數時才用於產生卡圖），可接受。 |
-| 寫卡守則（§4.2／§4.3） | ✅ | 範例兩張卡 `lintCard` 無警告；PList 在角色備註深度 4；世界書示範五種位置、AND／NOT、機率、遞迴與常駐 @D。 |
-| 重點功能測試 | ✅ | 40 項單元測試；模型轉接層與整體流程以 Playwright 對部署版本實測。 |
+| 金鑰不進 repo／備份 | ✅ | 目前檔案中沒有金鑰；備份不含金鑰。**歷史紀錄中仍有舊金鑰**（§13）。 |
+| CSP 只允許 OpenRouter | ✅ | 未變動；`preview` 分支只在 GitHub 內部，不是新的對外連線。 |
+| 不用 `dangerouslySetInnerHTML`／`any`／原生 `confirm()` | ✅ | 0 處；刪除訊息、刪除版本、清除提要都用 `ConfirmDialog`。 |
+| 不自動呼叫模型（§6.3） | ✅ | 前情提要只在按下按鈕時呼叫；提示只是文字。 |
+| 資料存取只在 `api/browser-*.ts` | ✅ | 新模組 `browser-chats.ts`、`browser-summary.ts`。 |
+| 介面文字只在 i18n | ✅ | 新文字在 `i18n/zh-TW/chat.ts`、`library.ts`；送給模型的續寫提示與區段標題在 `shared/`（§4.8 例外）。 |
+| 單檔約 300 行以內 | ✅ | 最大：`world-info.ts`（約 295）、`CharacterEditPage.tsx`（約 290）、`browser-store.ts`（約 260）。 |
+| 顏色只在 tokens | ⚠️ | 同前：`browser-images.ts` 兩個備援色碼。 |
+| 儲存結構變更 | ✅ | v4 與 `upgrade()`；以 v3 備份實測還原。 |
+| 重點功能測試 | ✅ | 53 項單元測試；聊天流程以 Playwright 實測。 |
